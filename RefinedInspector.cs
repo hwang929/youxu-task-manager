@@ -1,0 +1,19 @@
+﻿using System;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+namespace TaskSprite {public partial class Companion {
+ void RenderRefinedInspector(Todo task){
+  var header=new DockPanel{Margin=new Thickness(0,0,0,18)};var close=QuietButton("×",CloseTaskInspector);close.Width=28;close.Height=28;close.MinHeight=28;close.Padding=new Thickness(0);close.Margin=new Thickness(0);close.FontSize=19;DockPanel.SetDock(close,Dock.Right);header.Children.Add(close);var caption=Text("任务详情",14,Muted);caption.VerticalAlignment=VerticalAlignment.Center;header.Children.Add(caption);inspectorContent.Children.Add(header);
+  var title=Text(task.title,19,Ink);title.FontWeight=FontWeights.SemiBold;title.Margin=new Thickness(0,0,0,16);inspectorContent.Children.Add(title);
+  var controls=new WrapPanel{Margin=new Thickness(0,0,0,16)};controls.Children.Add(StateControl(task));controls.Children.Add(PriorityText(task,true));inspectorContent.Children.Add(controls);
+  var dates=new StackPanel();dates.Children.Add(InspectorDateRow("截止日期",Store.Parse(task.dueAt).HasValue?DayText(Store.Parse(task.dueAt).Value):"未设置",()=>ChooseTaskDate(task,true),OverdueDay(task)));var planned=Store.Parse(task.plannedFor);dates.Children.Add(InspectorDateRow("计划日期",planned.HasValue?DayText(planned.Value):"未安排",()=>ChoosePlanDate(task),false));inspectorContent.Children.Add(new Border{Child=dates,Background=B("#F7F6FA"),CornerRadius=new CornerRadius(10),Padding=new Thickness(4),Margin=new Thickness(0,0,0,4)});
+  InspectorSteps(task);
+  var notes=CleanNotes(task);if(!string.IsNullOrWhiteSpace(notes)){var heading=Text("备注",13,Muted);heading.FontWeight=FontWeights.Medium;heading.Margin=new Thickness(0,24,0,9);inspectorContent.Children.Add(heading);var body=Text(notes,13,Ink);body.LineHeight=22;inspectorContent.Children.Add(body);}
+  var edit=Btn("编辑任务",()=>EditTask(task));edit.Height=36;edit.Padding=new Thickness(12,0,12,0);edit.Margin=new Thickness(0,24,0,0);edit.Foreground=B("#796395");edit.BorderBrush=B("#D7CEE6");edit.HorizontalAlignment=HorizontalAlignment.Stretch;inspectorContent.Children.Add(edit);ArrangeTaskInspector();
+ }
+ UIElement InspectorDateRow(string label,string value,Action action,bool urgent){var grid=new Grid();grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(76)});grid.ColumnDefinitions.Add(new ColumnDefinition());grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(14)});var key=Text(label,12,Muted);key.VerticalAlignment=VerticalAlignment.Center;grid.Children.Add(key);var text=Text(value,13,urgent?B("#BB5962"):Ink);text.FontWeight=FontWeights.Medium;text.VerticalAlignment=VerticalAlignment.Center;Grid.SetColumn(text,1);grid.Children.Add(text);var arrow=Text("›",16,B("#ABA0BA"));arrow.VerticalAlignment=VerticalAlignment.Center;Grid.SetColumn(arrow,2);grid.Children.Add(arrow);var button=QuietButton("",action);button.Content=grid;button.Height=38;button.MinHeight=38;button.Margin=new Thickness(0);button.Padding=new Thickness(10,0,8,0);button.HorizontalContentAlignment=HorizontalAlignment.Stretch;return button;}
+ void InspectorStepHeader(Todo task){int total=task.steps.Count,done=task.steps.Count(s=>StepState(s)=="已完成");var row=new DockPanel{Margin=new Thickness(0,24,0,10)};var count=Text(done+" / "+total,12,Muted);count.ToolTip="已完成 "+done+" 项，共 "+total+" 项";count.VerticalAlignment=VerticalAlignment.Center;DockPanel.SetDock(count,Dock.Right);row.Children.Add(count);var title=Text("子任务",14,Ink);title.FontWeight=FontWeights.SemiBold;row.Children.Add(title);inspectorContent.Children.Add(row);inspectorContent.Children.Add(new ProgressBar{Minimum=0,Maximum=Math.Max(1,total),Value=done,Height=4,BorderThickness=new Thickness(0),Foreground=Blue,Background=B("#EDE9F3"),Margin=new Thickness(0,0,0,8)});}
+}}

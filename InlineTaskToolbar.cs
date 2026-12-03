@@ -1,0 +1,11 @@
+using System;
+using System.Windows;
+using System.Windows.Controls;
+namespace TaskSprite {public partial class Companion {
+ ComboBox inlineView;
+ void PolishInlineTaskToolbar(){if(inlineView==null){var tools=(DockPanel)managementToolbar.Child;tools.LastChildFill=false;var actions=(FrameworkElement)filterToggle.Parent;actions.Visibility=Visibility.Collapsed;stateModeHost.Child=null;inlineView=new ComboBox{ItemsSource=new[]{"卡片","列表","看板","四象限"},Width=92,Height=32,SelectedItem=viewMode,IsEditable=true,IsReadOnly=true,FontSize=12};StyleTime(inlineView);inlineView.SelectionChanged+=(o,e)=>{if(!rendering)SetViewMode(Convert.ToString(inlineView.SelectedItem));};stateModeHost.Child=inlineView;stateModeHost.Background=System.Windows.Media.Brushes.Transparent;stateModeHost.Padding=new Thickness(0);stateModeHost.Margin=new Thickness(0,0,10,0);DockPanel.SetDock(stateModeHost,Dock.Left);
+   ((Panel)filterPanel.Parent).Children.Remove(filterPanel);filterPanel.Margin=new Thickness(0);DockPanel.SetDock(filterPanel,Dock.Left);tools.Children.Add(filterPanel);foreach(var combo in new[]{statusFilterControl,priorityControl,sortControl}){var wrap=(StackPanel)combo.Parent;wrap.Children[0].Visibility=Visibility.Collapsed;wrap.Margin=new Thickness(0,0,10,0);combo.Width=combo==sortControl?112:combo==priorityControl?104:96;combo.FontSize=12;}statusFilterControl.ToolTip="任务状态";priorityControl.ToolTip="优先级";sortControl.ToolTip="排序方式";inlineView.ToolTip="任务展示方式";}
+  inlineView.SelectedItem=viewMode;filterPanel.Visibility=filter=="全部任务"?Visibility.Visible:Visibility.Collapsed;filterToggle.Visibility=Visibility.Collapsed;
+ }
+ Button ListDeadlineButton(Todo task){var due=Store.Parse(task.dueAt);var button=Btn(due.HasValue?DayText(due.Value):"＋ 设置日期",()=>ChooseTaskDate(task,true));button.Height=32;button.MinHeight=32;button.Width=128;button.FontSize=12;button.Margin=new Thickness(0);button.Padding=new Thickness(8,0,8,0);button.HorizontalAlignment=HorizontalAlignment.Left;button.VerticalAlignment=VerticalAlignment.Center;button.Background=System.Windows.Media.Brushes.White;button.Foreground=due.HasValue&&OverdueDay(task)?B("#B56869"):B("#76638E");button.BorderBrush=B("#DED5EA");button.ToolTip=due.HasValue?"调整截止日期":"设置截止日期";System.Windows.Automation.AutomationProperties.SetName(button,task.title+"，"+(due.HasValue?"截止日期":"设置截止日期"));return button;}
+}}

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+ <defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#BDE7F4"/><stop offset="1" stop-color="#75B6D4"/></linearGradient></defs>
+ <!-- Minimal star-shaped cloud mark: mascot silhouette kept bold for 16px taskbar use. -->
+ <path fill="url(#sky)" d="M128 24c9 0 15 9 21 23l14 31 34 5c15 2 21 15 10 26l-25 25 6 35c3 15-8 24-21 17l-39-20-39 20c-13 7-24-2-21-17l6-35-25-25c-11-11-5-24 10-26l34-5 14-31c6-14 12-23 21-23z"/>
+ <path fill="#FFFFFF" fill-opacity=".92" d="M76 117c0-23 19-42 43-42 16 0 30 8 37 21 20-1 36 14 36 33 0 20-16 36-36 36H93c-22 0-39-17-39-39 0-16 9-30 22-36z"/>
+ <circle cx="108" cy="128" r="6" fill="#4D6478"/><circle cx="148" cy="128" r="6" fill="#4D6478"/>
+ <path d="M119 143q9 9 18 0" fill="none" stroke="#4D6478" stroke-width="4" stroke-linecap="round"/>
+ <path fill="#F3C969" d="M195 38l7 15 16 2-12 11 3 16-14-8-14 8 3-16-12-11 16-2z"/>
+</svg>

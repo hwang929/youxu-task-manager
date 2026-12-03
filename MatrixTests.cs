@@ -1,0 +1,10 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Automation;
+namespace TaskSprite {public partial class Companion {
+ void CheckMatrix(string root){if(!File.Exists(Path.Combine(root,"preview.fixture")))throw new Exception("Requires isolated fixture");var report=new List<string>();Action<bool,string> check=(ok,label)=>{if(!ok)throw new Exception(label);report.Add("PASS "+label);};categoryFilter="全部";priorityFilter="全部优先级";statusFilter="全部状态";SelectView("全部任务");SetViewMode("四象限");var tiles=Controls(taskList).OfType<Button>().ToList();check(tiles.Count==4,"matrix overview contains only four count tiles");int target=Enumerable.Range(0,4).First(i=>tasks.Any(t=>Store.Active(t)&&InQuadrant(t,i)));var tile=tiles.First(b=>AutomationProperties.GetName(b)==QuadrantNames[target]);tile.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));check(selectedQuadrant==target&&renderedTaskIds.Count>0&&renderedTaskIds.All(id=>InQuadrant(tasks.First(t=>t.id==id),target)),"clicking a quadrant displays only matching tasks");var back=Controls(taskList).OfType<Button>().First(b=>Convert.ToString(b.Content)=="‹ 返回四象限");back.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));check(selectedQuadrant==-1&&Controls(taskList).OfType<Button>().Count()==4,"back action restores the compact overview");search.Text="__no_matching_task__";check(Controls(taskList).OfType<Button>().Count()==4,"empty filtered result still displays four zero-count quadrants");search.Clear();SetViewMode("卡片");check(((FrameworkElement)viewFilterControl.Parent).Visibility==Visibility.Collapsed,"redundant view selector is absent from filters");var control=StateControl(tasks.First());TaskMenu(control,tasks.First());check(!control.ContextMenu.Items.OfType<MenuItem>().Any(x=>Convert.ToString(x.Header).Contains("记录")),"task menus do not include completion-history shortcuts");File.WriteAllLines(Path.Combine(root,"matrix-checks.txt"),report);}
+}}

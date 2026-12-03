@@ -1,0 +1,9 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Windows;
+using System.Windows.Controls;
+namespace TaskSprite {public partial class Companion {
+ void CheckArchive(string root){if(!File.Exists(Path.Combine(root,"preview.fixture")))throw new Exception("Requires isolated fixture");var report=new List<string>();Action<bool,string> check=(ok,label)=>{if(!ok)throw new Exception(label);report.Add("PASS "+label);};Store.Edit(d=>{d.tasks.Add(new Todo{id="archive-now",title="今日完成核对",category="工作",priority="高",status="已完成",repeat="不重复",completedAt=Store.Format(Store.Now)});d.tasks.Add(new Todo{id="archive-old",title="上月完成核对",category="个人",priority="高",status="已完成",repeat="不重复",completedAt=Store.Format(Store.Now.AddMonths(-1))});});Refresh();priorityFilter="低优先级";categoryFilter="全部";SelectView("已完成");check(managementToolbar.Visibility==Visibility.Collapsed&&archiveFilters.Visibility==Visibility.Visible,"archive exposes filters without unrelated action buttons");check(renderedTaskIds.Contains("archive-now")&&renderedTaskIds.Contains("archive-old"),"archive filtering is independent of the active task priority filter");check(!Controls(taskList).OfType<Button>().Any(),"completed rows do not contain status controls");var combos=Controls(archiveFilters).OfType<ComboBox>().ToList();combos[0].SelectedItem="高优先级";combos[1].SelectedItem="今天";check(renderedTaskIds.Contains("archive-now")&&!renderedTaskIds.Contains("archive-old"),"visible priority and completion period controls filter results");combos[1].SelectedItem="全部时间";check(renderedTaskIds.Contains("archive-old"),"clearing period restores older completion records");SelectView("全部任务");check(managementToolbar.Visibility==Visibility.Visible&&archiveFilters.Visibility==Visibility.Collapsed,"management actions remain available on all tasks page");File.WriteAllLines(Path.Combine(root,"archive-checks.txt"),report);}
+}}

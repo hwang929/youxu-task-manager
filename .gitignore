@@ -1,0 +1,12 @@
+# User data and local state
+data/
+test-data/
+*.user
+*.suo
+*.log
+*.bak
+
+# Build outputs
+TaskSprite.exe
+bin/
+obj/

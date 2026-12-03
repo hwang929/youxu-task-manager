@@ -1,0 +1,104 @@
+﻿using System;
+using System.IO;
+using Path=System.IO.Path;
+using System.Linq;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
+namespace TaskSprite {
+ public class PlanStep {public string id {get;set;} public string title {get;set;} public bool done {get;set;} public string status {get;set;}}
+ public partial class Companion {
+  int weekOffset=0;
+  Button matrixModeButton,cardsModeButton;
+  WrapPanel planToolbar;
+  static string[] Pastels={"#EFEAF8","#E7F3FB","#E5F5EF","#FBECEE"};
+  static string SpaceName(Todo t){return t.category;}
+  static int Rank(Todo t){return t.priority=="高"?0:t.priority=="中"?1:2;}
+  static bool LongTask(Todo t){var a=Store.Parse(t.startDate);var b=Store.Parse(t.dueAt);return a.HasValue&&(!b.HasValue||(b.Value.Date-a.Value.Date).TotalDays>7);}
+  static DateTime WeekStart(){var d=Store.Now.Date;return d.AddDays(-((int)d.DayOfWeek+6)%7);}
+  static string DayText(DateTime d){return d.Year==Store.Now.Year?d.ToString("M月d日"):d.ToString("yyyy年M月d日");}
+  static string DueText(Todo t){var d=Store.Parse(t.dueAt);return !d.HasValue?"未设截止日期":d.Value.Date==Store.Now.Date?"截止：今天":"截止："+DayText(d.Value);}
+  static bool OverdueDay(Todo t){var d=Store.Parse(t.dueAt);return Store.Active(t)&&d.HasValue&&(t.dueDateOnly?d.Value.Date<Store.Now.Date:d.Value<Store.Now);}
+  static string RangeText(Todo t){var a=Store.Parse(t.startDate);var b=Store.Parse(t.dueAt);return a.HasValue?DayText(a.Value)+" — "+(b.HasValue?DayText(b.Value):"持续进行"):b.HasValue?"目标："+DayText(b.Value):"持续推进 · 不设截止日期";}
+  static List<Todo> PriorityOrder(IEnumerable<Todo> items){return items.OrderBy(Rank).ThenBy(t=>Store.Parse(t.dueAt)??DateTime.MaxValue).ThenBy(t=>t.createdAt).ToList();}
+  void PlanNavigation(){nav.Children.Clear();foreach(var item in new[]{new{key="今天",name="今日计划",icon="◷"},new{key="本周计划",name="本周计划",icon="▦"},new{key="全部任务",name="全部任务",icon="☷"},new{key="已完成",name="完成记录",icon="✓"}}){string key=item.key;bool selected=filter==key;var row=new DockPanel();var symbol=NavigationIcon(item.key,selected?Blue:Muted);row.Children.Add(symbol);row.Children.Add(Text(item.name,14,selected?B("#746092"):Ink));var b=QuietButton("",()=>SelectView(key));b.Content=row;b.Background=selected?B("#EEE8F6"):Brushes.Transparent;b.HorizontalContentAlignment=HorizontalAlignment.Stretch;b.Padding=new Thickness(14,12,10,12);b.Margin=new Thickness(0,0,0,7);nav.Children.Add(b);}
+
+  }
+  void BuildPlanTools(){planToolbar=new WrapPanel{Margin=new Thickness(0,0,0,18)};workspaceTools.Children.Insert(0,planToolbar);cardsModeButton=QuietButton("卡片",()=>SetViewMode("卡片"));matrixModeButton=QuietButton("四象限",()=>SetViewMode("四象限"));var host=(StackPanel)stateModeHost.Child;host.Children.Insert(0,cardsModeButton);host.Children.Add(matrixModeButton);}
+  void PlanTools(){if(planToolbar==null)BuildPlanTools();planToolbar.Children.Clear();planToolbar.Visibility=Visibility.Collapsed;bool today=filter=="今天",week=filter=="本周计划",archive=filter=="已完成";stateModeHost.Visibility=today||week||archive?Visibility.Collapsed:Visibility.Visible;listModeButton.Content="列表";PaintSegment(listModeButton,viewMode=="列表");PaintSegment(boardModeButton,viewMode=="看板");PaintSegment(cardsModeButton,viewMode=="卡片");PaintSegment(matrixModeButton,viewMode=="四象限");
+   if(today){planToolbar.Children.Add(Tag("待办 "+tasks.Count(t=>Store.IsTodayTask(t,Store.Now)),B("#746092"),B("#EEE8F6")));planToolbar.Children.Add(Tag("已完成 "+tasks.Count(t=>CompletionTime(t).HasValue&&CompletionTime(t).Value.Date==Store.Now.Date),B("#467F6B"),B("#E5F5ED")));planToolbar.Children.Add(Text("  按优先级排列 · 同级按截止日期",12,Muted));}
+   if(week){var a=WeekStart().AddDays(weekOffset*7);planToolbar.Children.Add(Text(DayText(a)+" — "+DayText(a.AddDays(6))+"   ",13,Ink));planToolbar.Children.Add(QuietButton("‹ 上一周",()=>{weekOffset--;RenderTasks();}));planToolbar.Children.Add(QuietButton("本周",()=>{weekOffset=0;RenderTasks();}));planToolbar.Children.Add(QuietButton("下一周 ›",()=>{weekOffset++;RenderTasks();}));}
+  }
+  bool PlanMatch(Todo t){if(filter=="全部任务"&&categoryFilter!="全部"&&categoryFilter!=t.category)return false;if(projectFilterValue!="全部项目"&&(string.IsNullOrWhiteSpace(t.project)?"未分组":t.project)!=projectFilterValue)return false;if(filter=="已完成"){if(!ArchiveMatch(t))return false;}else if(filter=="全部任务"&&priorityFilter!="全部优先级"&&t.priority+"优先级"!=priorityFilter)return false;if(filter!="已完成"&&filter!="今天"&&filter!="本周计划"&&statusFilter!="全部状态"&&t.status!=statusFilter)return false;string q=search.Text.Trim();return q.Length==0||((t.title??"")+" "+(t.notes??"")).IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0;}
+  string lastScrollView;
+  void RenderPlanWorkspace(){if(taskList==null||rendering)return;rendering=true;try{double savedScroll=filter==lastScrollView?modernScroll.VerticalOffset:0;lastScrollView=filter;projectFilterValue="全部项目";groupControl.IsChecked=false;PlanNavigation();ModernCategories();PlanTools();((FrameworkElement)stateModeHost.Parent).Visibility=filter=="今天"||filter=="本周计划"?Visibility.Collapsed:Visibility.Visible;workspaceTools.Visibility=Visibility.Visible;listSummary.Visibility=Visibility.Collapsed;quickCaptureButton.Visibility=Visibility.Visible;recurringHistoryButton.Visibility=filter=="已完成"?Visibility.Visible:Visibility.Collapsed;heading.Text=filter=="今天"?"今日计划":filter=="已完成"?"完成记录":filter=="长期项目"?"跨期事项":filter;summary.Text=Store.Now.ToString("M月d日 · ddd",CultureInfo.GetCultureInfo("zh-CN"))+(filter=="今天"?"    ·    待办 "+tasks.Count(t=>PlanMatch(t)&&Store.IsTodayTask(t,Store.Now))+"    已完成 "+tasks.Count(t=>t.status=="已完成"&&PlanMatch(t)&&CompletionTime(t).HasValue&&CompletionTime(t).Value.Date==Store.Now.Date):"")+(categoryFilter!="全部"?"    ·    "+categoryFilter+"空间":"");badge.Text=tasks.Count(Store.Active)+" 待办";
+   var all=tasks.Where(PlanMatch).ToList();var active=all.Where(Store.Active).ToList();taskList.Children.Clear();IEnumerable<Todo> chosen=filter=="已完成"?all.Where(t=>t.status=="已完成"):filter=="今天"?active.Where(t=>Store.IsTodayTask(t,SelectedPlanDay)):filter=="长期项目"?active.Where(LongTask):active;
+   if(filter=="已逾期")chosen=chosen.Where(OverdueDay);if(filter=="等待中")chosen=chosen.Where(t=>t.status=="等待中");if(filter=="今天")chosen=PriorityOrder(chosen);else chosen=SortTasks(chosen);
+   var visible=chosen.ToList();renderedTaskIds=visible.Select(t=>t.id).ToList();
+   if(filter=="今天")RenderCleanDay(visible,all);
+   else if(filter=="本周计划")RenderWeeklyWorkspace(all);
+   else if(filter=="已完成"){if(visible.Count==0)RenderDesignedEmptyState(true);foreach(var g in visible.OrderByDescending(CompletionTime).GroupBy(t=>CompletionTime(t).HasValue?DayText(CompletionTime(t).Value):"未记录日期")){Section(taskList,g.Key,g.Count());foreach(var t in g)taskList.Children.Add(CleanCompletedRow(t));}}
+   else if(visible.Count==0&&viewMode!="四象限"&&!(viewMode=="看板"&&all.Any(t=>t.status=="已完成")))RenderDesignedEmptyState(false);
+   else if(viewMode=="看板")RenderCleanKanban(all.Where(t=>t.status!="已取消").Where(t=>filter!="长期项目"||LongTask(t)).ToList());
+   else if(viewMode=="四象限")RenderMatrix(visible);
+   else if(viewMode=="列表"){if(groupControl.IsChecked==true){foreach(var group in visible.GroupBy(GroupFor)){Section(taskList,group.Key,group.Count());taskList.Children.Add(StateTableHeader(false));foreach(var t in group)taskList.Children.Add(StateRow(t,false));}}else{taskList.Children.Add(StateTableHeader(false));foreach(var t in visible)taskList.Children.Add(StateRow(t,false));}}
+   else if(groupControl.IsChecked==true){foreach(var group in visible.GroupBy(GroupFor)){Section(taskList,group.Key,group.Count());RenderCardGrid(taskList,group.ToList());}}else RenderCardGrid(taskList,visible);
+   listSummary.Text="";
+   footer.Text=Features.Warning??Store.BackupWarning??"";footer.Visibility=footer.Text.Length>0?Visibility.Visible:Visibility.Collapsed;UpdateFeatureControls();SyncFilterControls();RefreshTaskInspector();CompactHeader();PolishHeader();modernScroll.UpdateLayout();modernScroll.ScrollToVerticalOffset(savedScroll);
+  }finally{rendering=false;}}
+  UIElement PlanCard(Todo t,int color,bool compact){return PolishedTaskCard(t,color,compact);}
+
+  void RenderDayPlan(List<Todo> visible,List<Todo> all){var grid=new Grid();grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1.7,GridUnitType.Star)});grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});taskList.Children.Add(grid);var timeline=new StackPanel{Margin=new Thickness(0,0,22,0)};grid.Children.Add(timeline);
+   if(visible.Count==0){timeline.Children.Add(Text("今天还没有安排",18,Ink));timeline.Children.Add(Text("从已有事项中选择今天想做的内容，不需要填写截止日期。",12,Muted));timeline.Children.Add(QuietButton("＋ 从任务中选择",()=>ChooseToday()));}
+   for(int i=0;i<visible.Count;i++){var t=visible[i];var row=new Grid();row.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(64)});row.ColumnDefinitions.Add(new ColumnDefinition());var rail=new Grid();var line=new Border{Width=1,Background=B("#D4C9E5"),HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,0,11,0)};rail.ClipToBounds=true;rail.Children.Add(line);var label=Text(t.priority,12,PriorityInk(t.priority));label.Margin=new Thickness(2,25,0,0);rail.Children.Add(label);rail.Children.Add(new Ellipse{Width=9,Height=9,Fill=Brushes.White,Stroke=Blue,StrokeThickness=2,HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Top,Margin=new Thickness(0,29,7,0)});row.Children.Add(rail);var card=PlanCard(t,i,false);Grid.SetColumn(card,1);row.Children.Add(card);timeline.Children.Add(row);}
+   var right=new StackPanel();Grid.SetColumn(right,1);grid.Children.Add(right);var panel=new StackPanel();var panelTitle=Text("今天想推进",16,Ink);panelTitle.FontWeight=FontWeights.SemiBold;panelTitle.Margin=new Thickness(0,6,0,14);panel.Children.Add(panelTitle);panel.Children.Add(Text("无日期记录和长期事项，也可以推进一点。",12,Muted));foreach(var t in PriorityOrder(all.Where(Store.Active).Where(t=>!visible.Any(v=>v.id==t.id))).OrderByDescending(LongTask).Take(3)){var entry=new StackPanel{Margin=new Thickness(0,18,0,0)};var b=QuietButton(t.title,()=>InspectTask(t));b.Foreground=Ink;b.HorizontalContentAlignment=HorizontalAlignment.Left;b.FontWeight=FontWeights.SemiBold;b.Padding=new Thickness(0,4,0,4);entry.Children.Add(b);entry.Children.Add(Text(LongTask(t)?RangeText(t):"未安排到今天 · "+SpaceName(t),11,Muted));entry.Children.Add(QuietButton("＋ 加入今日",()=>PlanOn(t,Store.Now.Date)));panel.Children.Add(entry);}right.Children.Add(Surface(panel));var completed=all.Where(t=>CompletionTime(t).HasValue&&CompletionTime(t).Value.Date==Store.Now.Date).ToList();var donePanel=new StackPanel();Section(donePanel,"今日已完成",completed.Count);foreach(var t in completed.Take(5)){var b=QuietButton("✓  "+t.title,()=>InspectTask(t));b.HorizontalContentAlignment=HorizontalAlignment.Left;donePanel.Children.Add(b);}donePanel.Children.Add(QuietButton("查看完成记录 →",()=>SelectView("已完成")));right.Children.Add(Surface(donePanel));
+  }
+  Border Surface(UIElement child){return new Border{Child=child,Padding=new Thickness(20,12,20,18),Background=Brushes.White,CornerRadius=new CornerRadius(14),BorderBrush=B("#ECEAF2"),BorderThickness=new Thickness(1),Margin=new Thickness(0,0,0,18)};}
+  void PlanOn(Todo task,DateTime? day){Change(d=>{var t=d.tasks.First(x=>x.id==task.id);t.plannedFor=day.HasValue?day.Value.ToString("yyyy-MM-dd"):null;t.updatedAt=Store.Stamp;});}
+  void ChooseToday(){StackPanel p;var w=SmallDialog("加入今日计划",520,560,out p);var scroll=new ScrollViewer{MaxHeight=390,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};var items=new StackPanel();scroll.Content=items;p.Children.Add(scroll);foreach(var t0 in PriorityOrder(tasks.Where(Store.Active).Where(t=>!Store.IsTodayTask(t,Store.Now)))){var t=t0;var b=QuietButton("＋ "+t.title,()=>{PlanOn(t,Store.Now.Date);w.Close();});b.HorizontalContentAlignment=HorizontalAlignment.Left;items.Children.Add(b);}PresentDialog(w);}
+  void RenderCardGrid(Panel host,List<Todo> list){var grid=new Grid();grid.ColumnDefinitions.Add(new ColumnDefinition());grid.ColumnDefinitions.Add(new ColumnDefinition());for(int i=0;i<(list.Count+1)/2;i++)grid.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});for(int i=0;i<list.Count;i++){var card=PlanCard(list[i],i,false);((FrameworkElement)card).Margin=new Thickness(i%2==0?0:8,0,i%2==0?8:0,14);Grid.SetColumn(card,i%2);Grid.SetRow(card,i/2);grid.Children.Add(card);}host.Children.Add(grid);}
+  void RenderPlanKanban(List<Todo> all){var grid=new Grid();string[] states={"待办","进行中","等待中","已完成"};for(int i=0;i<4;i++)grid.ColumnDefinitions.Add(new ColumnDefinition{MinWidth=215});for(int i=0;i<4;i++){string state=states[i];var col=new StackPanel{Margin=new Thickness(0,0,14,0)};var list=PriorityOrder(all.Where(t=>t.status==state));col.Children.Add(new Border{Child=Text((i==0?"待开始":state)+"  "+list.Count,14,Ink),Background=B(Pastels[i]),Padding=new Thickness(14),CornerRadius=new CornerRadius(9),Margin=new Thickness(0,0,0,12)});foreach(var t in list)col.Children.Add(PlanCard(t,i,true));if(list.Count==0)col.Children.Add(Text("   暂无事项",12,Muted));Grid.SetColumn(col,i);grid.Children.Add(col);}taskList.Children.Add(new ScrollViewer{Content=grid,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled});}
+  static bool Urgent(Todo t){var d=Store.Parse(t.dueAt);return d.HasValue&&d.Value.Date<=Store.Now.Date.AddDays(2);}
+  void RenderMatrix(List<Todo> list){RenderQuadrantOverview(list);}
+
+  void RenderWeekPlan(List<Todo> list){var start=WeekStart().AddDays(7*weekOffset);var grid=new Grid();for(int i=0;i<7;i++)grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(Math.Max(110,((modernScroll.ActualWidth>0?modernScroll.ActualWidth:board.Width-232)-20)/7))});for(int i=0;i<7;i++){var day=start.AddDays(i);var col=new StackPanel{Margin=new Thickness(0,0,10,0)};var header=new StackPanel();header.Children.Add(Text(new[]{"周一","周二","周三","周四","周五","周六","周日"}[i],14,day==Store.Now.Date?Blue:Ink));header.Children.Add(Text(day.ToString("M/d"),11,Muted));col.Children.Add(new Border{Child=header,Background=day==Store.Now.Date?B("#EEE8F6"):Brushes.White,Padding=new Thickness(12),CornerRadius=new CornerRadius(8),Margin=new Thickness(0,0,0,12)});var dated=PriorityOrder(list.Where(t=>t.plannedFor==day.ToString("yyyy-MM-dd")||(string.IsNullOrEmpty(t.plannedFor)&&!LongTask(t)&&Store.Parse(t.dueAt).HasValue&&Store.Parse(t.dueAt).Value.Date==day)));foreach(var t in dated)col.Children.Add(PlanCard(t,i%4,true));var add=QuietButton("＋ 安排",()=>ChooseDay(day));add.FontSize=11;col.Children.Add(add);Grid.SetColumn(col,i);grid.Children.Add(col);}taskList.Children.Add(new ScrollViewer{Content=grid,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled});
+   var longs=list.Where(LongTask).Where(t=>(!Store.Parse(t.startDate).HasValue||Store.Parse(t.startDate).Value.Date<=start.AddDays(6))&&(!Store.Parse(t.dueAt).HasValue||Store.Parse(t.dueAt).Value.Date>=start)).ToList();if(longs.Count>0){Section(taskList,"跨日推进",longs.Count);foreach(var t in longs){var b=QuietButton("◇ "+t.title+"   ·   "+RangeText(t),()=>InspectTask(t));b.Background=B("#EEE8F6");b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Margin=new Thickness(0,0,0,10);taskList.Children.Add(b);}}
+   var undated=list.Where(t=>string.IsNullOrEmpty(t.plannedFor)&&!Store.Parse(t.dueAt).HasValue&&!LongTask(t)).ToList();Section(taskList,"待安排 · 不设日期也可以保留",undated.Count);foreach(var t in undated){var row=new DockPanel();var add=QuietButton("＋ 安排日期",()=>ChoosePlanDate(t));DockPanel.SetDock(add,Dock.Right);row.Children.Add(add);row.Children.Add(QuietButton(t.title,()=>InspectTask(t)));taskList.Children.Add(Surface(row));}
+  }
+
+  void ChoosePlanDate(Todo t){ChooseTaskDate(t,false);}
+
+  void DemoAction(){bool exists=tasks.Any(t=>t.isDemo);Change(d=>{if(exists)d.tasks.RemoveAll(t=>t.isDemo);else d.tasks.AddRange(DemoTasks());});}
+  static List<Todo> DemoTasks(){var today=Store.Now.Date;var list=new List<Todo>();string[] titles={"完成项目方案","整理报销凭证","读几页书","个人网站改版","研究家庭照片备份","整理书单","等待客户确认","缴纳电费","预约牙医","整理周末采购清单"};for(int i=0;i<titles.Length;i++){var t=new Todo{id="youxu-demo-"+Guid.NewGuid().ToString("N"),title=titles[i],category=new[]{2,4,5,7,8,9}.Contains(i)?"个人":"工作",priority=i==0?"高":i==2||i==5?"低":"中",status=i==3?"进行中":i==6?"等待中":i==7?"已完成":"待办",repeat="不重复",isDemo=true,dueDateOnly=true,createdAt=Store.Stamp,updatedAt=Store.Stamp,project=i==3?"网站改版":"",notes="这是可清除的演示任务，可以自由编辑体验。",nextAction=i==0?"补充预算并确认交付范围":i==1?"整理本月发票与报销记录":i==2?"继续阅读，随手记录想法":i==3?"今天推进：整理首页内容":""};if(i<=2)t.plannedFor=today.ToString("yyyy-MM-dd");if(i==0||i==1||i==8)t.dueAt=Store.Format(today.AddDays(i==0?2:i==1?4:1).AddHours(23).AddMinutes(59));if(i==3){t.longTerm=true;t.startDate=today.AddDays(-1).ToString("yyyy-MM-dd");t.dueAt=Store.Format(today.AddDays(44).AddHours(23).AddMinutes(59));t.steps=new List<PlanStep>{new PlanStep{title="梳理现有内容",done=true},new PlanStep{title="收集设计参考",done=true},new PlanStep{title="明确页面范围",done=true},new PlanStep{title="设计首页"},new PlanStep{title="完成开发"},new PlanStep{title="测试并上线"}};}if(i==7)t.completedAt=Store.Stamp;list.Add(t);}return list;}
+ }
+}
+
+namespace TaskSprite {public partial class Companion {
+ void AppendPlanInspector(Todo task){
+  InspectorRule();InspectorText("计划日期",string.IsNullOrEmpty(task.plannedFor)?"未安排":task.plannedFor);
+  var arrange=QuietButton("调整计划日期",()=>ChoosePlanDate(task));arrange.HorizontalAlignment=HorizontalAlignment.Left;inspectorContent.Children.Add(arrange);
+  if(LongTask(task)){InspectorRule();InspectorText("日期范围",RangeText(task));}
+  InspectorSteps(task);
+
+ }
+}}
+
+namespace TaskSprite {public partial class Companion {
+ void CheckPlanFlows(string root){if(!File.Exists(Path.Combine(root,"preview.fixture")))throw new Exception("Requires isolated fixture");var report=new List<string>();Action<bool,string> check=(ok,msg)=>{if(!ok)throw new Exception(msg);report.Add("PASS "+msg);};
+  check(nav.Children.Count==4,"four current navigation destinations are available");
+  var undated=tasks.First(t=>Store.Active(t)&&t.dueAt==null&&t.plannedFor==null&&!LongTask(t));var original=Features.Clone(undated);PlanOn(undated,Store.Now.Date);var current=Store.Load().tasks.First(t=>t.id==undated.id);check(current.dueAt==null&&current.plannedFor==Store.Now.ToString("yyyy-MM-dd"),"today planning preserves optional deadline");
+  SelectView("今天");check(renderedTaskIds.Contains(current.id),"undated task enters today timeline");var sequence=renderedTaskIds.Select(id=>tasks.First(t=>t.id==id)).ToList();check(sequence.Select(Rank).SequenceEqual(sequence.Select(Rank).OrderBy(x=>x)),"today timeline sorts by priority");
+  PlanOn(current,null);check(Store.Load().tasks.First(t=>t.id==current.id).plannedFor==null,"task can return to unscheduled collection");
+  var longTask=tasks.First(t=>LongTask(t)&&t.steps!=null);SelectView("全部任务");check(renderedTaskIds.Contains(longTask.id),"multi-day tasks remain available in all tasks");InspectTask(longTask);check(ContainsText(inspectorContent,"子任务"),"long project checklist available in inspector");selectedTaskId=null;
+  SelectView("全部任务");SetViewMode("看板");check(ContainsText(taskList,"已完成"),"kanban includes completed column");SetViewMode("四象限");check(ContainsText(taskList,"重要且紧急")&&ContainsText(taskList,"重要不紧急"),"priority quadrants render");SetViewMode("卡片");check(ContainsText(taskList,undated.title),"undated record remains visible in all tasks");
+  SelectView("本周计划");check(ContainsText(taskList,"未安排日期")&&ContainsText(taskList,"个人网站改版"),"week supports unscheduled and multi-day projects");weekOffset++;RenderTasks();check(summary.Text.Contains(DayText(WeekStart().AddDays(7))),"week navigation changes date range");weekOffset=0;
+  categoryFilter="工作";SelectView("全部任务");check(renderedTaskIds.All(id=>tasks.First(t=>t.id==id).category=="工作"),"work filter excludes private tasks");categoryFilter="全部";
+  SetTaskStatus(undated.id,"已完成");check(Store.Load().tasks.First(t=>t.id==undated.id).status=="已完成","complete persists through original store");SelectView("已完成");check(renderedTaskIds.Contains(undated.id),"completion appears in archive");SetTaskStatus(undated.id,"待办");check(Store.Load().tasks.First(t=>t.id==undated.id).status=="待办","completed task can be restored");
+  var due=new Todo{dueAt=Store.Format(Store.Now.Date.AddHours(1)),dueDateOnly=true,status="待办"};check(!OverdueDay(due),"date-only deadline is not overdue within its day");due.dueAt=Store.Format(Store.Now.Date.AddDays(-1));check(OverdueDay(due),"date-only deadline becomes overdue next day");check(!OverdueDay(new Todo{status="待办"}),"undated records never become overdue");
+  File.WriteAllLines(Path.Combine(root,"plan-checks.txt"),report);SelectView("今天");
+ }
+}}
