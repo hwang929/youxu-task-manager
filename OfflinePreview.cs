@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Windows.Markup;
@@ -42,6 +42,7 @@ namespace TaskSprite {
     if(view=="editor"||view=="subtasks")app.EditTask(view=="subtasks"?app.tasks.First(t=>t.steps!=null&&t.steps.Count>0):app.tasks.First(Store.Active));else if(view=="duecalendar")app.ChooseTaskDate(app.tasks.First(Store.Active),true);else if(view=="quick")app.QuickAdd();else if(view=="plancalendar")app.ChooseTaskDate(app.tasks.First(Store.Active),false);else if(view=="schedule")app.ChooseDay(Store.Now.Date);else app.Settings();
     content=(FrameworkElement)app.offlineDialog.Content;
    }
+   if(view=="exitdialog"||view=="deletedialog"){if(view=="exitdialog")app.RequestExit();else app.DeleteTask(app.tasks.First(Store.Active));content=(FrameworkElement)app.offlineDialog.Content;}
    if(view=="calendar"){
     var calendar=new Calendar{SelectedDate=Store.Now.Date,DisplayDate=Store.Now.Date,FirstDayOfWeek=DayOfWeek.Monday,Language=XmlLanguage.GetLanguage("zh-CN")};
     content=new Border{Background=Brushes.White,Padding=new Thickness(24),Child=calendar};

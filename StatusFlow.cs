@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -43,6 +43,49 @@ namespace TaskSprite {
     if(completionTimer!=null)completionTimer.Stop();completionFeedback=state=="已完成"&&task.status=="已完成"?Features.Clone(task):null;completionFeedbackIndex=Math.Max(0,previousIndex);
     if(completionFeedback!=null&&!OfflineMode){completionTimer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(1400)};completionTimer.Tick+=(s,e)=>{completionTimer.Stop();FinishCompletionFeedback();};completionTimer.Start();}
     ShowStateToast("「"+ShortText(task.title,20)+"」"+(state=="已完成"?(task.status=="已完成"?"已标记为已完成":"本次已完成，已安排下次任务"):wasCompleted?"已恢复为"+state:"状态已改为"+state));stateToast.ToolTip=task.title;
+    lastRendered=null;Refresh();
+   }catch(Exception error){Error(error);}
+  }
+  void DeleteTask(Todo task){
+   StackPanel content;
+   var dialog=SmallDialog("删除任务",420,250,out content);
+   dialog.SizeToContent=SizeToContent.Height;
+   var title=Text(task.title,15,Ink);
+   title.FontWeight=FontWeights.SemiBold;
+   title.MaxHeight=48;
+   title.TextTrimming=TextTrimming.CharacterEllipsis;
+   content.Children.Add(title);
+   var hint=Text("子任务、提醒和完成记录也会移除。删除后可以撤销。",13,Muted);
+   hint.Margin=new Thickness(0,8,0,0);
+   content.Children.Add(hint);
+   var actions=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,22,0,0)};
+   var cancel=Btn("取消",()=>dialog.Close());
+   cancel.IsCancel=true;
+   actions.Children.Add(cancel);
+   bool confirmed=false;
+   var remove=Btn("删除任务",()=>{confirmed=true;dialog.Close();},true);
+   remove.Background=B("#A34555");
+   remove.BorderBrush=remove.Background;
+   actions.Children.Add(remove);
+   content.Children.Add(actions);
+   cancel.Focus();
+   PresentDialog(dialog);
+   if(confirmed)RemoveTask(task);
+  }
+  void RemoveTask(Todo task){
+   try{
+    var previous=Features.UndoSteps().LastOrDefault();
+    bool removed=false;
+    Store.Edit(data=>{removed=data.tasks.RemoveAll(item=>item.id==task.id)>0;});
+    if(!removed){lastRendered=null;Refresh();return;}
+    var latest=Features.UndoSteps().LastOrDefault();
+    toastUndoId=latest!=null&&(previous==null||latest.id!=previous.id)?latest.id:null;
+    toastOriginView=filter;
+    if(stateToastUndo!=null)stateToastUndo.IsEnabled=toastUndoId!=null;
+    if(selectedTaskId==task.id)CloseTaskInspector();
+    if(completionFeedback!=null&&completionFeedback.id==task.id){completionFeedback=null;if(completionTimer!=null)completionTimer.Stop();}
+    ShowStateToast("已删除「"+ShortText(task.title,20)+"」");
+    if(stateToast!=null)stateToast.ToolTip=task.title;
     lastRendered=null;Refresh();
    }catch(Exception error){Error(error);}
   }

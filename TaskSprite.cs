@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
@@ -16,8 +16,8 @@ using System.Windows.Data;
 using System.Windows.Media.Animation;
 using Forms = System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("1.5.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.5.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.6.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.6.0.0")]
 
 namespace TaskSprite {
  public class Todo {
@@ -136,14 +136,64 @@ namespace TaskSprite {
    var menu=new ContextMenu();var quick=new MenuItem{Header="快速记录"};quick.Click+=(s,e)=>QuickAdd();menu.Items.Add(quick);var open=new MenuItem{Header="打开任务面板"};open.Click+=(s,e)=>OpenBoard();menu.Items.Add(open);
    var top=new MenuItem{Header="小精灵置顶",IsCheckable=true,IsChecked=Features.Prefs().petTopmost};pet.Topmost=top.IsChecked;top.Click+=(s,e)=>{pet.Topmost=top.IsChecked;Features.UpdatePrefs(p=>p.petTopmost=top.IsChecked);};menu.Items.Add(top);
    var hide=new MenuItem{Header="收起到系统托盘"};hide.Click+=(s,e)=>{pet.Hide();Features.UpdatePrefs(p=>p.petVisible=false);};menu.Items.Add(hide);
-   var quit=new MenuItem{Header="退出有绪（停止提醒）"};quit.Click+=(s,e)=>Exit();menu.Items.Add(quit);sp.ContextMenu=menu;
+   var quit=new MenuItem{Header="退出有绪（停止提醒）"};quit.Click+=(s,e)=>RequestExit();menu.Items.Add(new Separator());menu.Items.Add(quit);sp.ContextMenu=menu;
   }
   void SavePosition(){try{Directory.CreateDirectory(Path.Combine(Store.Root,"data"));File.WriteAllText(Path.Combine(Store.Root,"data","position.txt"),pet.Left.ToString(CultureInfo.InvariantCulture)+","+pet.Top.ToString(CultureInfo.InvariantCulture));}catch{}}
   System.Drawing.Icon TrayBrandIcon(){var path=Path.Combine(Store.Root,"assets","youxu.ico");return File.Exists(path)?new System.Drawing.Icon(path):System.Drawing.Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetExecutingAssembly().Location);}
   void BuildTray(){
    tray=new Forms.NotifyIcon{Icon=TrayBrandIcon(),Text="有绪任务精灵 · 正在运行",Visible=true};tray.DoubleClick+=(s,e)=>Dispatcher.Invoke(new Action(OpenBoard));
-   var m=new Forms.ContextMenuStrip();m.Items.Add("快速记录",null,(s,e)=>Dispatcher.Invoke(new Action(QuickAdd)));m.Items.Add("打开任务面板",null,(s,e)=>Dispatcher.Invoke(new Action(OpenBoard)));m.Items.Add("显示小精灵",null,(s,e)=>Dispatcher.Invoke(new Action(()=>{pet.Show();Features.UpdatePrefs(p=>p.petVisible=true);PetReact();})));m.Items.Add("提醒记录",null,(s,e)=>Dispatcher.Invoke(new Action(ReminderHistory)));m.Items.Add("退出（停止提醒）",null,(s,e)=>Dispatcher.Invoke(new Action(Exit)));tray.ContextMenuStrip=m;
+   // NotifyIcon handles foreground activation and dismissal of its own menu.
+   var menu=new Forms.ContextMenuStrip{
+    Renderer=new Forms.ToolStripProfessionalRenderer(new TrayMenuColors()){RoundedEdges=false},
+    Font=new System.Drawing.Font("Microsoft YaHei UI",10),
+    ForeColor=System.Drawing.ColorTranslator.FromHtml("#263247"),
+    BackColor=System.Drawing.Color.White,
+    ShowImageMargin=false,
+    Padding=new Forms.Padding(5)
+   };
+   Action<string,Action> add=(label,action)=>{
+    var item=new Forms.ToolStripMenuItem(label){Padding=new Forms.Padding(10,5,12,5)};
+    item.Click+=(s,e)=>Dispatcher.BeginInvoke(action);
+    menu.Items.Add(item);
+   };
+   add("打开任务面板",OpenBoard);
+   add("快速记录",QuickAdd);
+   add("显示小精灵",()=>{pet.Show();Features.UpdatePrefs(p=>p.petVisible=true);PetReact();});
+   add("提醒记录",ReminderHistory);
+   menu.Items.Add(new Forms.ToolStripSeparator());
+   add("退出有绪",RequestExit);
+   // A WPF message loop does not always dismiss a WinForms tray menu on outside input.
+   var dismiss=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(25)};
+   bool previousLeft=false,previousRight=false;
+   menu.Opened+=(s,e)=>{
+    previousLeft=TrayKeyDown(1);previousRight=TrayKeyDown(2);
+    dismiss.Start();
+   };
+   dismiss.Tick+=(s,e)=>{
+    bool left=TrayKeyDown(1),right=TrayKeyDown(2);
+    bool outside=!menu.Bounds.Contains(Forms.Cursor.Position);
+    if(TrayKeyDown(27)||outside&&((left&&!previousLeft)||(right&&!previousRight)))menu.Close();
+    previousLeft=left;previousRight=right;
+   };
+   menu.Closed+=(s,e)=>dismiss.Stop();
+   menu.Disposed+=(s,e)=>dismiss.Stop();
+   tray.ContextMenuStrip=menu;
   }
+
+  [System.Runtime.InteropServices.DllImport("user32.dll")]
+  static extern short GetAsyncKeyState(int key);
+  static bool TrayKeyDown(int key){return (GetAsyncKeyState(key)&0x8000)!=0;}
+
+  sealed class TrayMenuColors : Forms.ProfessionalColorTable {
+   static System.Drawing.Color Tint(string hex){return System.Drawing.ColorTranslator.FromHtml(hex);}
+   public override System.Drawing.Color ToolStripDropDownBackground {get{return System.Drawing.Color.White;}}
+   public override System.Drawing.Color MenuBorder {get{return Tint("#E4DFEC");}}
+   public override System.Drawing.Color MenuItemBorder {get{return Tint("#EEE9F5");}}
+   public override System.Drawing.Color MenuItemSelected {get{return Tint("#EEE9F5");}}
+   public override System.Drawing.Color SeparatorDark {get{return Tint("#E4DFEC");}}
+   public override System.Drawing.Color SeparatorLight {get{return System.Drawing.Color.White;}}
+  }
+
   void BuildBoard(){BuildModernBoard();}
 
   void OpenBoard(){Refresh();board.Show();if(board.WindowState==WindowState.Minimized)board.WindowState=WindowState.Normal;board.Activate();}
@@ -227,8 +277,8 @@ namespace TaskSprite {
   const string StartupKey=@"Software\Microsoft\Windows\CurrentVersion\Run";
   void Settings(){
    StackPanel p;var w=SmallDialog("设置",570,740,out p);var general=FormCard(p);var title=Text("启动",16,Ink);title.Margin=new Thickness(0,12,0,14);general.Children.Add(title);
-   string command="\""+Path.Combine(Store.Root,"TaskSprite.exe")+"\" --quiet";string configured=null;using(var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(StartupKey)){if(key!=null)configured=Convert.ToString(key.GetValue("XiaoXingTaskSprite"));}
-   var startup=new CheckBox{Content="开机启动",IsChecked=configured==command,IsEnabled=!Program.PreviewMode,FontSize=14,Foreground=Ink,Margin=new Thickness(0,0,0,12)};general.Children.Add(startup);var error=Text("",11,B("#B35A44"));
+   string command="\""+Path.Combine(Store.Root,"TaskSprite.exe")+"\" --quiet";string configured=null,startupReadError=null;if(!Program.PreviewMode)try{using(var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(StartupKey)){if(key!=null)configured=Convert.ToString(key.GetValue("XiaoXingTaskSprite"));}}catch(System.Security.SecurityException){startupReadError="无法读取开机启动设置。";}catch(UnauthorizedAccessException){startupReadError="无法读取开机启动设置。";}
+   var startup=new CheckBox{Content="开机启动",IsChecked=configured==command,IsEnabled=!Program.PreviewMode&&startupReadError==null,FontSize=14,Foreground=Ink,Margin=new Thickness(0,0,0,12)};general.Children.Add(startup);var error=Text(startupReadError??"",11,B("#B35A44"));
    bool changing=false;startup.Click+=(s,e)=>{if(changing)return;try{using(var key=Microsoft.Win32.Registry.CurrentUser.CreateSubKey(StartupKey)){if(startup.IsChecked==true)key.SetValue("XiaoXingTaskSprite",command);else if(Convert.ToString(key.GetValue("XiaoXingTaskSprite"))==command)key.DeleteValue("XiaoXingTaskSprite",false);}error.Text="";}catch(Exception ex){changing=true;startup.IsChecked=!startup.IsChecked;changing=false;error.Text=ex.Message;}};
    general.Children.Add(Text("关闭面板后继续提醒；退出有绪后停止。",12,Muted));general.Children.Add(error);
    AddReminderSettings(p);
@@ -353,7 +403,28 @@ namespace TaskSprite {
    }
    if(Features.Prefs().sound)System.Media.SystemSounds.Asterisk.Play();
   }
-  new void Exit(){try{foreach(var flush in draftFlushers.ToArray())flush();SaveBoardState();SavePosition();}catch(Exception ex){Error(ex);return;}exiting=true;if(featureTimer!=null)featureTimer.Stop();if(windowTimer!=null)windowTimer.Stop();if(timer!=null)timer.Stop();if(tray!=null){tray.Visible=false;tray.Dispose();}Shutdown();}
+  Window exitDialog;
+  void RequestExit(){
+   if(exitDialog!=null){exitDialog.Activate();return;}
+   StackPanel content;
+   var dialog=SmallDialog("退出有绪",400,220,out content);
+   dialog.Owner=board.IsVisible&&board.WindowState!=WindowState.Minimized?board:pet!=null&&pet.IsVisible?pet:null;
+   if(dialog.Owner==null)dialog.WindowStartupLocation=WindowStartupLocation.CenterScreen;
+   dialog.SizeToContent=SizeToContent.Height;
+   content.Children.Add(Text("退出后，任务提醒将暂停，直到再次打开有绪。",14,Muted));
+   var row=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,22,0,0)};
+   var cancel=Btn("取消",()=>dialog.Close());
+   cancel.IsCancel=true;
+   row.Children.Add(cancel);
+   bool confirmed=false;
+   row.Children.Add(Btn("退出有绪",()=>{confirmed=true;dialog.Close();},true));
+   content.Children.Add(row);
+   dialog.Loaded+=(s,e)=>cancel.Focus();
+   exitDialog=dialog;
+   try{PresentDialog(dialog);}finally{exitDialog=null;}
+   if(confirmed)Exit();
+  }
+  new void Exit(){try{foreach(var flush in draftFlushers.ToArray())flush();SaveBoardState();SavePosition();}catch(Exception ex){Error(ex);return;}exiting=true;if(featureTimer!=null)featureTimer.Stop();if(windowTimer!=null)windowTimer.Stop();if(timer!=null)timer.Stop();if(tray!=null){tray.Visible=false;var menu=tray.ContextMenuStrip;tray.Dispose();if(menu!=null)menu.Dispose();}Shutdown();}
  }
  public static class Program {
   public static EventWaitHandle OpenSignal,UpdateSignal;
